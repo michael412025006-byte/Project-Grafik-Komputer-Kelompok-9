@@ -1,0 +1,15 @@
+{
+	"version": "0.2.0",
+	"configurations": [
+		{
+			"name": "Run active file",
+			"type": "cppdbg",
+			"request": "launch",
+			"program": "${fileDirname}\\${fileBasenameNoExtension}.exe",
+			"cwd": "${fileDirname}",
+			"MIMode": "gdb",
+			"miDebuggerPath": "C:\\msys64\\ucrt64\\bin\\gdb.exe",
+			"preLaunchTask": "C/C++: g++.exe build active file"
+		}
+	]
+}
