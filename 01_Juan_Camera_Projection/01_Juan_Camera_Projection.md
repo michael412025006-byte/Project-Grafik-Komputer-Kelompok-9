@@ -1,8 +1,6 @@
 # Juan — Camera & Projection
 
-Cuplikan kode asli `projek UAS.cpp` untuk dokumentasi modul; bukan program mandiri. Nomor baris mengacu pada file asli terbaru.
-
-## Variabel kamera (baris 37–51)
+## Variabel kamera
 
 ```cpp
 const unsigned int SCR_WIDTH = 1000;
@@ -23,7 +21,7 @@ bool mouseCaptured = true;
 bool usePerspective = true;
 ```
 
-## Callback dan kontrol input (termasuk toggle proyeksi, kursor, & lampu) (baris 74–158)
+## Callback dan kontrol input (termasuk toggle proyeksi, kursor, & lampu) 
 
 ```cpp
 void framebuffer_size_callback(GLFWwindow* window, int width, int height) {
@@ -111,7 +109,7 @@ void processInput(GLFWwindow* window) {
 }
 ```
 
-## Vertex shader dan transformasi (baris 163–181)
+## Vertex shader dan transformasi 
 
 ```cpp
 const char* vertexShaderSource = R"(
@@ -135,7 +133,7 @@ void main(){
 )";
 ```
 
-## Inisialisasi callback & konfigurasi depth/culling (baris 461–470)
+## Inisialisasi callback & konfigurasi depth/culling 
 
 ```cpp
     glfwSetFramebufferSizeCallback(window,framebuffer_size_callback);
@@ -148,7 +146,7 @@ void main(){
     glDisable(GL_CULL_FACE); // Sisi model OBJ tetap terlihat meskipun urutan face berbeda.
 ```
 
-## Render loop: viewport, depth, view dan projection (baris 529–550)
+## Render loop: viewport, depth, view dan projection
 
 ```cpp
         processInput(window);
