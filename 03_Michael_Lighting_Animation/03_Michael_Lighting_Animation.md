@@ -1,6 +1,6 @@
 # Michael — Lighting & Animation
 
-## Variabel pencahayaan, arah ikan, dan waktu (baris 53–58)
+## Variabel pencahayaan, arah ikan, dan waktu 
 
 ```cpp
 bool lightOn = true;
@@ -11,7 +11,7 @@ float fish2YawOffset = PI * 0.5f;
 float deltaTime = 0.0f, lastFrame = 0.0f;
 ```
 
-## Kontrol lampu dan arah ikan melalui keyboard (fungsi processInput) (baris 104–158)
+## Kontrol lampu dan arah ikan melalui keyboard (fungsi processInput)
 
 ```cpp
 void processInput(GLFWwindow* window) {
@@ -70,7 +70,7 @@ void processInput(GLFWwindow* window) {
 }
 ```
 
-## Vertex shader: posisi dan normal (baris 163–181)
+## Vertex shader: posisi dan normal
 
 ```cpp
 const char* vertexShaderSource = R"(
@@ -94,7 +94,7 @@ void main(){
 )";
 ```
 
-## Fragment shader: Phong Lighting (baris 183–223)
+## Fragment shader: Phong Lighting
 
 ```cpp
 const char* fragmentShaderSource = R"(
@@ -142,7 +142,7 @@ void main(){
 )";
 ```
 
-## Transformasi, kalkulasi sudut hadap, dan penggambaran ikan (baris 495–520)
+## Transformasi, kalkulasi sudut hadap, dan penggambaran ikan 
 
 ```cpp
 // Menghitung sudut putar sumbu Y dari vektor gerak (dx, dz) di bidang XZ.
@@ -171,7 +171,7 @@ void drawFish(unsigned int shader, const Mesh& fish, glm::vec3 position,
 }
 ```
 
-## Perhitungan deltaTime dan clamping (baris 594–605)
+## Perhitungan deltaTime dan clamping
 
 ```cpp
     float animationTime = 0.0f;
@@ -186,7 +186,7 @@ void drawFish(unsigned int shader, const Mesh& fish, glm::vec3 position,
         processInput(window);
 ```
 
-## Pengiriman uniform pencahayaan (baris 624–629)
+## Pengiriman uniform pencahayaan 
 
 ```cpp
         setVec3(shader,"viewPos",cameraPos);
@@ -196,7 +196,7 @@ void drawFish(unsigned int shader, const Mesh& fish, glm::vec3 position,
         glUniform1i(glGetUniformLocation(shader,"lightEnabled"),lightOn?1:0);
 ```
 
-## Animasi kedua ikan (baris 695–732)
+## Animasi kedua ikan 
 
 ```cpp
         // ---- ANIMASI IKAN (berbasis waktu, pola angka 8) ----
