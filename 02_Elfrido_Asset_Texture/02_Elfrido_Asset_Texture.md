@@ -1,8 +1,8 @@
 # Elfrido — Model Loading & Texture Mapping
 
-Cuplikan kode asli `projek UAS.cpp` untuk dokumentasi modul sesuai pembagian tugas kelompok. Bukan program mandiri atau bukti penulis commit. Nomor baris merujuk pada file asli.
+Cuplikan kode asli `projek UAS.cpp` untuk dokumentasi modul sesuai pembagian tugas kelompok. Bukan program mandiri atau bukti penulis commit.
 
-## Struktur Vertex, Mesh dan parser OBJ (baris 181–305)
+## Struktur Vertex, Mesh dan parser OBJ
 
 ```cpp
 // Data dan pembacaan model OBJ
@@ -132,28 +132,42 @@ bool loadObj(const std::string& path, Mesh& result) {
 }
 ```
 
-## Pemuatan tekstur dan konfigurasi wrapping/filtering (baris 307–333)
+## Pemuatan tekstur (4 kanal RGBA, alpha flattening, & fallback)
 
 ```cpp
 // Memuat tekstur
-unsigned int loadTexture(const char* path) {
+// Selalu minta 4 kanal (RGBA) agar aman untuk PNG grayscale, grayscale+alpha,
+// maupun RGB biasa (menghindari tampilan rusak atau hitam).
+unsigned int loadTexture(const char* path, unsigned char fbR = 180, unsigned char fbG = 180, unsigned char fbB = 180,
+                         bool flattenOnBackground = false) {
     unsigned int textureID;
     glGenTextures(1, &textureID);
-    int width, height, channels;
+    int width = 0, height = 0, channels = 0;
     stbi_set_flip_vertically_on_load(true);
-    unsigned char* data = stbi_load(path, &width, &height, &channels, 0);
+    unsigned char* data = stbi_load(path, &width, &height, &channels, 4);
     glBindTexture(GL_TEXTURE_2D, textureID);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     if (data) {
-        GLenum format = channels == 4 ? GL_RGBA : (channels == 1 ? GL_RED : GL_RGB);
-        glTexImage2D(GL_TEXTURE_2D, 0, format, width, height, 0, format, GL_UNSIGNED_BYTE, data);
+        if (flattenOnBackground) {
+            for (int i = 0; i < width * height; ++i) {
+                float a = data[i * 4 + 3] / 255.0f;
+                data[i * 4 + 0] = (unsigned char)(data[i * 4 + 0] * a + fbR * (1.0f - a));
+                data[i * 4 + 1] = (unsigned char)(data[i * 4 + 1] * a + fbG * (1.0f - a));
+                data[i * 4 + 2] = (unsigned char)(data[i * 4 + 2] * a + fbB * (1.0f - a));
+                data[i * 4 + 3] = 255;
+            }
+        }
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, data);
         glGenerateMipmap(GL_TEXTURE_2D);
-        std::cout << "Tekstur berhasil dimuat: " << path << std::endl;
+        std::cout << "Tekstur berhasil dimuat: " << path
+                  << " (" << width << "x" << height << ", kanal asli=" << channels << ")\n";
     } else {
         // Tekstur warna polos sebagai cadangan jika gambar belum tersedia.
-        unsigned char fallback[] = {180, 180, 180, 255};
+        unsigned char fallback[] = {fbR, fbG, fbB, 255};
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, fallback);
         glGenerateMipmap(GL_TEXTURE_2D);
-        std::cout << "Tekstur tidak ditemukan, memakai warna cadangan: " << path << std::endl;
+        std::cout << "Tekstur gagal dimuat: " << path
+                  << " | alasan: " << (stbi_failure_reason() ? stbi_failure_reason() : "tidak diketahui") << "\n";
     }
     stbi_image_free(data);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
@@ -164,7 +178,7 @@ unsigned int loadTexture(const char* path) {
 }
 ```
 
-## Geometri dasar dan koordinat UV (baris 335–388)
+## Geometri dasar dan koordinat UV
 
 ```cpp
 // Bentuk dasar akuarium
@@ -198,6 +212,14 @@ Shape createCube() {
     return createShape(d);
 }
 
+// Bidang datar 1 sisi menghadap +Z (dipakai untuk panel identitas kelompok).
+Shape createQuad() {
+    std::vector<float> d;
+    addTriangle(d, {-0.5f,-0.5f,0.0f}, {0.5f,-0.5f,0.0f}, {0.5f,0.5f,0.0f}, {0,0}, {1,0}, {1,1});
+    addTriangle(d, {-0.5f,-0.5f,0.0f}, {0.5f,0.5f,0.0f}, {-0.5f,0.5f,0.0f}, {0,0}, {1,1}, {0,1});
+    return createShape(d);
+}
+
 Shape createSphere(int stacks=18, int slices=24) {
     std::vector<float> d;
     for(int i=0;i<stacks;i++){
@@ -215,15 +237,18 @@ Shape createSphere(int stacks=18, int slices=24) {
 }
 
 void drawShape(unsigned int shader, const Shape& shape, const glm::mat4& model,
-               const glm::vec3& color, unsigned int texture=0, bool textured=false) {
+               const glm::vec3& color, unsigned int texture=0, bool textured=false,
+               glm::vec2 uvScale = glm::vec2(1.0f), float emissive = 0.0f) {
     setMat4(shader,"model",model); setVec3(shader,"objectColor",color);
+    glUniform2f(glGetUniformLocation(shader,"uvScale"),uvScale.x,uvScale.y);
+    glUniform1f(glGetUniformLocation(shader,"emissive"),emissive);
     glUniform1i(glGetUniformLocation(shader,"useTexture"),textured?1:0);
     if(textured){ glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,texture); glUniform1i(glGetUniformLocation(shader,"texture1"),0); }
     glBindVertexArray(shape.VAO); glDrawArrays(GL_TRIANGLES,0,shape.vertexCount); glBindVertexArray(0);
 }
 ```
 
-## Pencarian tekstur diffuse dari MTL (baris 390–462)
+## Pencarian tekstur diffuse dari MTL dan tekstur identitas
 
 ```cpp
 // Mencari gambar warna yang dipakai oleh material MTL pada file OBJ.
@@ -269,7 +294,7 @@ std::string findDiffuseTextureForObj(const std::string& objFile) {
                 while (row >> item) lastItem = item; // nama file berada di akhir baris map_Kd
                 if (!lastItem.empty()) {
                     // Hilangkan tanda kutip jika nama file ditulis dengan kutip.
-                    if (lastItem.size() >= 2 && lastItem.front() == '\"' && lastItem.back() == '\"')
+                    if (lastItem.size() >= 2 && lastItem.front() == '"' && lastItem.back() == '"')
                         lastItem = lastItem.substr(1, lastItem.size() - 2);
                     fs::path texturePath = mtlPath.parent_path() / lastItem;
                     if (fs::exists(texturePath)) return texturePath.string();
@@ -299,9 +324,26 @@ std::string findDiffuseTextureForObj(const std::string& objFile) {
     } catch (...) {}
     return "";
 }
+
+// Mencari file gambar identitas di folder textures tanpa peduli huruf besar/kecil atau ekstensi.
+std::string findIdentityTexturePath() {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    if (!fs::exists("textures", ec) || !fs::is_directory("textures", ec)) return "";
+    for (const auto& entry : fs::directory_iterator("textures", ec)) {
+        if (!entry.is_regular_file(ec)) continue;
+        std::string stem = entry.path().stem().string();
+        std::transform(stem.begin(), stem.end(), stem.begin(),
+                       [](unsigned char c) { return (char)std::tolower(c); });
+        if (stem == "identitas" || stem == "identity" || stem.find("identitas") != std::string::npos) {
+            return entry.path().string();
+        }
+    }
+    return "";
+}
 ```
 
-## Rendering model dan fungsi pencarian OBJ (fungsi bersama) (baris 464–536)
+## Rendering model dan fungsi pencarian OBJ (fungsi bersama)
 
 ```cpp
 void drawFish(unsigned int shader, const Mesh& fish, glm::vec3 position,
@@ -313,6 +355,8 @@ void drawFish(unsigned int shader, const Mesh& fish, glm::vec3 position,
     model = glm::scale(model, glm::vec3(scale));
     setMat4(shader,"model",model);
     setVec3(shader,"objectColor",color);
+    glUniform2f(glGetUniformLocation(shader,"uvScale"),1.0f,1.0f);
+    glUniform1f(glGetUniformLocation(shader,"emissive"),0.0f);
     glUniform1i(glGetUniformLocation(shader,"useTexture"),textured?1:0);
     if (textured) {
         glActiveTexture(GL_TEXTURE0);
@@ -320,44 +364,6 @@ void drawFish(unsigned int shader, const Mesh& fish, glm::vec3 position,
         glUniform1i(glGetUniformLocation(shader,"texture1"),0);
     }
     fish.Draw();
-}
-
-// Mencoba beberapa lokasi untuk mencari file model.
-bool loadObjAny(const std::vector<std::string>& paths, Mesh& mesh, std::string& loadedPath) {
-    for (const std::string& path : paths) {
-        std::ifstream test(path);
-        if (test.good()) {
-            test.close();
-            if (loadObj(path, mesh)) {
-                loadedPath = path;
-                return true;
-            }
-        }
-    }
-
-    // Jika fish1.obj/fish2.obj ternyata nama folder, cari file OBJ di dalamnya.
-    if (!paths.empty()) {
-        const std::string folder = paths.front();
-        try {
-            if (std::filesystem::exists(folder) && std::filesystem::is_directory(folder)) {
-                for (const auto& entry : std::filesystem::recursive_directory_iterator(folder)) {
-                    if (entry.is_regular_file() && entry.path().extension() == ".obj") {
-                        std::string candidate = entry.path().string();
-                        if (loadObj(candidate, mesh)) {
-                            loadedPath = candidate;
-                            return true;
-                        }
-                    }
-                }
-            }
-        } catch (const std::exception& e) {
-            std::cout << "Peringatan saat mencari model di " << folder << ": " << e.what() << std::endl;
-        }
-    }
-
-    std::cout << "Model tidak ditemukan. Periksa nama file OBJ dan foldernya.\\n";
-    for (const std::string& path : paths) std::cout << "  Dicoba: " << path << std::endl;
-    return false;
 }
 
 void drawModel(unsigned int shader, const Mesh& mesh, const glm::vec3& position,
@@ -369,6 +375,8 @@ void drawModel(unsigned int shader, const Mesh& mesh, const glm::vec3& position,
     model = glm::scale(model, scale);
     setMat4(shader, "model", model);
     setVec3(shader, "objectColor", color);
+    glUniform2f(glGetUniformLocation(shader, "uvScale"), 1.0f, 1.0f);
+    glUniform1f(glGetUniformLocation(shader, "emissive"), 0.0f);
     glUniform1i(glGetUniformLocation(shader, "useTexture"), textured ? 1 : 0);
     if (textured) {
         glActiveTexture(GL_TEXTURE0);
@@ -379,11 +387,12 @@ void drawModel(unsigned int shader, const Mesh& mesh, const glm::vec3& position,
 }
 ```
 
-## Inisialisasi aset dalam main (baris 563–607)
+## Inisialisasi aset dalam main
 
 ```cpp
     unsigned int shader = createShaderProgram();
     Shape cube = createCube();
+    Shape quad = createQuad();
 
     // TEKSTUR: gunakan gambar Base Color/Diffuse, bukan Normal atau Metallic.
     unsigned int sandTexture = loadTexture("textures/sand.jpg");
@@ -391,10 +400,15 @@ void drawModel(unsigned int shader, const Mesh& mesh, const glm::vec3& position,
     unsigned int rockTexture = loadTexture("models/reef-rock/reef-rock-cluster_body_basecolor.jpg");
     unsigned int chestBodyTexture = loadTexture("models/treasure-chest/underwater-treasure-trove_body_basecolor.jpg");
     unsigned int chestLidTexture = loadTexture("models/treasure-chest/underwater-treasure-trove_lid_basecolor.jpg");
+    std::string identityPath = findIdentityTexturePath();
+    std::cout << "File identitas terdeteksi: " << (identityPath.empty() ? "TIDAK ADA" : identityPath) << "\n";
+    // Warna latar panel identitas mengikuti warna dinding biru (0.12, 0.42, 0.58) -> RGB(31, 107, 148).
+    unsigned int identityTexture = identityPath.empty()
+        ? loadTexture("textures/identitas.png", 31, 107, 148, true)
+        : loadTexture(identityPath.c_str(), 31, 107, 148, true);
 
     // MEMUAT MODEL OBJ.
     Mesh fish1, fish2, coralMesh, rockMesh, chestMesh;
-    std::string fish1Path, fish2Path;
 
     bool fish1Loaded = loadObj(
         "models/fish1.obj/source/model_936327512498/fish1.obj", fish1);
@@ -417,33 +431,30 @@ void drawModel(unsigned int shader, const Mesh& mesh, const glm::vec3& position,
     else std::cout << "Tekstur warna ikan 1 tidak ditemukan dari file MTL.\n";
     if (!fish2TexturePath.empty()) fish2Texture = loadTexture(fish2TexturePath.c_str());
     else std::cout << "Tekstur warna ikan 2 tidak ditemukan dari file MTL.\n";
-    std::cout << "Tekstur ikan 1: " << (fish1TexturePath.empty() ? "TIDAK ADA" : fish1TexturePath) << std::endl;
-    std::cout << "Tekstur ikan 2: " << (fish2TexturePath.empty() ? "TIDAK ADA" : fish2TexturePath) << std::endl;
-
-    std::cout << "\nStatus model:\n"
-              << "Ikan 1: " << (fish1Loaded ? "BERHASIL" : "GAGAL") << "\n"
-              << "Ikan 2: " << (fish2Loaded ? "BERHASIL" : "GAGAL") << "\n"
-              << "Terumbu karang (models/coral.obj/coral-reef-cluster.obj): "
-              << (coralLoaded ? "BERHASIL" : "GAGAL") << "\n"
-              << "Batu: " << (rockLoaded ? "BERHASIL" : "GAGAL") << "\n"
-              << "Peti: " << (chestLoaded ? "BERHASIL" : "GAGAL") << "\n\n";
 ```
 
-## Penerapan tekstur pada lantai dan objek (baris 640–687)
+## Penerapan tekstur pada lantai, panel identitas, dan objek
 
 ```cpp
         // 7. MENGGAMBAR OBJEK DI DALAM AKUARIUM
-        // Lantai pasir.
+        // Lantai pasir (UV diulang 4x3 agar butiran pasir tampak tajam).
         glm::mat4 floorModel(1.0f);
         floorModel=glm::translate(floorModel,glm::vec3(0.0f,-1.55f,0.0f));
         floorModel=glm::scale(floorModel,glm::vec3(8.0f,0.12f,5.0f));
-        drawShape(shader,cube,floorModel,glm::vec3(1.0f),sandTexture,true);
+        drawShape(shader,cube,floorModel,glm::vec3(1.0f),sandTexture,true,glm::vec2(4.0f,3.0f));
 
         // DINDING AKUARIUM SEDERHANA.
         glm::mat4 back(1.0f);
         back=glm::translate(back,glm::vec3(0.0f,0.25f,-2.45f));
         back=glm::scale(back,glm::vec3(8.0f,3.7f,0.08f));
         drawShape(shader,cube,back,glm::vec3(0.12f,0.42f,0.58f));
+
+        // PANEL IDENTITAS KELOMPOK (menampilkan nama & NIM anggota di dinding belakang).
+        glm::mat4 idPanel(1.0f);
+        idPanel=glm::translate(idPanel,glm::vec3(0.0f,0.25f,-2.40f));
+        idPanel=glm::scale(idPanel,glm::vec3(4.2f,2.6f,1.0f));
+        drawShape(shader,quad,idPanel,glm::vec3(1.0f),identityTexture,true,glm::vec2(1.0f,1.0f),0.20f);
+
         glm::mat4 leftWall(1.0f);
         leftWall=glm::translate(leftWall,glm::vec3(-4.0f,0.25f,0.0f));
         leftWall=glm::scale(leftWall,glm::vec3(0.08f,3.7f,4.9f));
@@ -468,13 +479,12 @@ void drawModel(unsigned int shader, const Mesh& mesh, const glm::vec3& position,
             drawModel(shader,coralMesh,glm::vec3(-1.75f,-0.62f,-1.55f),
                       glm::vec3(0.85f,0.95f,0.85f),0.0f,
                       glm::vec3(1.0f),coralTexture,true);
-            drawModel(shader,coralMesh,glm::vec3(1.45f,-0.72f,-1.75f),
+            drawModel(shader,coralMesh,glm::vec3(1.2f,-0.72f,-1.35f),
                       glm::vec3(0.68f,0.75f,0.68f),0.65f,
                       glm::vec3(1.0f),coralTexture,true);
         }
 
         // PETI HARTA KARUN OBJ.
-        // Body dan lid memakai tekstur Base Color yang sama-sama berasal dari aset peti.
         if (chestLoaded) {
             drawModel(shader,chestMesh,glm::vec3(0.15f,-1.02f,0.65f),
                       glm::vec3(0.72f,0.58f,0.72f),-0.25f,
